@@ -470,7 +470,46 @@ const fabkitLoaded = Promise.all([
     placeGrounded(m.clone(), 0.14, 0.90, 0.30, Math.PI / 2, 1.1, -Math.PI / 2, 0);
     placeGrounded(m.clone(), 0.14, 0.90, 0.33, Math.PI / 2, 1.1, -Math.PI / 2, 0);
   }),
-  loadGLB('../parts/frl_unit.glb').then(m => placeGrounded(m, 1.38, 1.24, -0.10, -Math.PI / 2, 1.35, -Math.PI / 2, 0)),
+  loadGLB('../parts/frl_unit.glb').then(m => {
+    placeGrounded(m, 1.38, 1.24, -0.10, -Math.PI / 2, 1.35, -Math.PI / 2, 0);
+    // Steel wall mounting bracket + vertical plant compressed-air drop pipe + regulated hoses to manifold & pump/tank!
+    const brk = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.14), matDarkSteel);
+    brk.position.set(1.47, 1.32, -0.10); brk.castShadow = true; boothGroup.add(brk);
+    // Plant main compressed-air drop pipe from ceiling down the right wall into FRL inlet
+    const dropCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(1.48, 2.52, -0.22),
+      new THREE.Vector3(1.48, 1.44, -0.22),
+      new THREE.Vector3(1.44, 1.36, -0.20),
+      new THREE.Vector3(1.38, 1.34, -0.16)
+    ]);
+    const dropPipe = new THREE.Mesh(new THREE.TubeGeometry(dropCurve, 28, 0.011, 12, false), matSteel);
+    dropPipe.castShadow = true; boothGroup.add(dropPipe);
+    // Pipe wall clamps along vertical drop
+    for (const cy of [1.75, 2.20]) {
+      const cl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.045), matDarkSteel);
+      cl.position.set(1.49, cy, -0.22); boothGroup.add(cl);
+    }
+    // Regulated air hose #1: FRL outlet -> pressure pot & diaphragm pump
+    const airToPot = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(1.38, 1.34, -0.02),
+      new THREE.Vector3(1.42, 1.22, 0.14),
+      new THREE.Vector3(1.35, 0.85, 0.22),
+      new THREE.Vector3(1.06, 0.66, 0.22),
+      new THREE.Vector3(0.86, 0.60, 0.18)
+    ]);
+    const tubePot = new THREE.Mesh(new THREE.TubeGeometry(airToPot, 32, 0.006, 10, false), matHoseBlue);
+    tubePot.castShadow = true; boothGroup.add(tubePot);
+    // Regulated air hose #2: FRL outlet -> ISO valve manifold on Epson T3 pedestal
+    const airToManifold = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(1.36, 1.31, -0.01),
+      new THREE.Vector3(1.26, 1.10, 0.26),
+      new THREE.Vector3(0.85, 0.90, 0.38),
+      new THREE.Vector3(0.45, 0.88, 0.36),
+      new THREE.Vector3(0.18, 0.88, 0.31)
+    ]);
+    const tubeMan = new THREE.Mesh(new THREE.TubeGeometry(airToManifold, 32, 0.0055, 10, false), matHoseClear);
+    tubeMan.castShadow = true; boothGroup.add(tubeMan);
+  }),
   loadGLB('../parts/stack_light.glb').then(m => placeGrounded(m, 0.48, 1.14, -0.36, 0, 0.90)),
   loadGLB('../parts/work_light.glb').then(m => {
     placeGrounded(m, -0.30, 2.38, -0.05, Math.PI / 2, 1.15);
