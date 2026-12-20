@@ -1,0 +1,86 @@
+/* FabKit Robotic Painting Learning Lab - stage components (booth, panel view, line view, reference player).
+   Palette follows the FabKit LiDAR lab. All classes are prefixed plui-. */
+.plui-booth, .plui-panelview, .plui-line, .plui-ref {
+  --plui-stage: #091017; --plui-card: #101c26; --plui-line: #2a3a48; --plui-text: #f0f6fb;
+  --plui-muted: #a3b6c5; --plui-mint: #69ead6; --plui-amber: #ffbf78;
+  --plui-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: var(--plui-text);
+  box-sizing: border-box; min-width: 0; max-width: 100%;
+}
+.plui-booth *, .plui-panelview *, .plui-line *, .plui-ref * { box-sizing: border-box; }
+
+/* shared buttons and tags */
+.plui-btn {
+  font: 600 12px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: .02em;
+  color: var(--plui-text, #f0f6fb); background: #142330; border: 1px solid #2a3a48; border-radius: 7px;
+  padding: 8px 12px; min-height: 34px; cursor: pointer; touch-action: manipulation;
+}
+.plui-btn:hover { border-color: #3d5263; background: #182b3a; }
+.plui-btn:focus-visible { outline: 2px solid #69ead6; outline-offset: 2px; }
+.plui-btn.is-active { border-color: #69ead6; color: #69ead6; background: rgba(105, 234, 214, .08); }
+.plui-btn-sm { padding: 6px 10px; min-height: 30px; font-size: 11.5px; }
+.plui-btn-big { font-size: 15px; padding: 12px 20px; min-height: 46px; background: rgba(16, 28, 38, .92); border-color: #69ead6; color: #69ead6; }
+.plui-tag {
+  display: inline-block; font: 700 9.5px/1 var(--plui-mono, monospace); letter-spacing: .08em; text-transform: uppercase;
+  padding: 3px 6px; border-radius: 4px; border: 1px solid currentColor; margin-right: 6px; vertical-align: 1px;
+}
+.plui-tag-illu { color: #ffbf78; }
+.plui-caption { font-size: 12px; line-height: 1.45; color: var(--plui-muted); padding: 8px 2px 0; }
+.plui-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* booth */
+.plui-booth { position: relative; }
+.plui-booth-canvaswrap { width: 100%; background: var(--plui-stage); border: 1px solid var(--plui-line); border-radius: 10px; overflow: hidden; }
+.plui-booth-canvas { display: block; width: 100%; cursor: grab; touch-action: pan-y; outline: none; }
+.plui-booth-canvas:focus-visible { box-shadow: inset 0 0 0 2px #69ead6; }
+.plui-booth-canvas.is-dragging { cursor: grabbing; }
+.plui-viewbar { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
+
+/* panel view */
+.plui-panelview { position: relative; background: var(--plui-stage); border: 1px solid var(--plui-line); border-radius: 10px; overflow: hidden; }
+.plui-panelview-canvas { display: block; width: 100%; cursor: crosshair; touch-action: none; outline: none; }
+.plui-panelview-canvas:focus-visible { box-shadow: inset 0 0 0 2px #69ead6; }
+
+/* line view */
+.plui-line { background: var(--plui-stage); border: 1px solid var(--plui-line); border-radius: 10px; overflow: hidden; }
+.plui-line-canvas { display: block; width: 100%; }
+.plui-line-foot { display: flex; flex-wrap: wrap; gap: 10px 22px; padding: 10px 14px 12px; border-top: 1px solid var(--plui-line); background: var(--plui-card); align-items: flex-start; }
+.plui-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; flex: 1 1 260px; font-size: 12px; color: var(--plui-muted); }
+.plui-legend-item i, .plui-readout-v i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.plui-legend-note { font: 600 9.5px/1 var(--plui-mono); letter-spacing: .08em; text-transform: uppercase; color: #ffbf78; }
+.plui-readout { flex: 1 1 240px; min-width: 0; }
+.plui-readout-h, .plui-waste-k { font: 600 10px/1.2 var(--plui-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--plui-muted); }
+.plui-readout-h { margin-bottom: 5px; }
+.plui-stack { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: #0c151d; border: 1px solid var(--plui-line); }
+.plui-stack > span { display: block; height: 100%; }
+.plui-stack-sm { height: 9px; }
+.plui-readout-v { display: flex; flex-wrap: wrap; gap: 3px 12px; margin-top: 5px; font: 12px/1.3 var(--plui-mono); color: var(--plui-text); }
+.plui-waste { flex: 1 1 260px; display: grid; grid-template-columns: auto 1fr auto; gap: 5px 10px; align-items: center; min-width: 0; }
+.plui-waste-row { display: contents; }
+.plui-waste-v { font: 12px/1 var(--plui-mono); color: var(--plui-text); text-align: right; white-space: nowrap; }
+.plui-waste-row.is-active .plui-waste-k { color: #ffbf78; }
+.plui-waste-row.is-part .plui-waste-k { color: #69ead6; }
+
+/* reference player */
+.plui-ref { position: relative; }
+.plui-ref-media { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #05090d; border: 1px solid var(--plui-line); border-radius: 10px; overflow: hidden; }
+.plui-ref-video, .plui-ref-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; background: #05090d; }
+.plui-ref-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.plui-ref-label {
+  position: absolute; left: 10px; top: 10px; max-width: calc(100% - 20px); pointer-events: none;
+  font: 600 10.5px/1.3 var(--plui-mono); letter-spacing: .06em; text-transform: uppercase;
+  color: #ffbf78; background: rgba(9, 16, 23, .82); border: 1px solid rgba(255, 191, 120, .5); border-radius: 5px; padding: 5px 8px;
+}
+.plui-ref-fallback { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(5, 9, 13, .35); text-align: center; padding: 16px; }
+.plui-ref-fallback[hidden] { display: none; }
+.plui-ref-fallback-msg { font-size: 12.5px; color: var(--plui-text); background: rgba(9, 16, 23, .8); padding: 6px 10px; border-radius: 6px; max-width: 420px; }
+.plui-ref-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 8px; }
+.plui-ref-time { font: 12px/1 var(--plui-mono); color: var(--plui-muted); margin-left: auto; }
+.plui-ref-media:fullscreen { border-radius: 0; border: 0; aspect-ratio: auto; width: 100vw; height: 100vh; }
+
+@media (max-width: 480px) {
+  .plui-caption { font-size: 11.5px; }
+  .plui-ref-label { font-size: 9px; padding: 4px 6px; left: 6px; top: 6px; }
+  .plui-line-foot { padding: 10px; }
+}

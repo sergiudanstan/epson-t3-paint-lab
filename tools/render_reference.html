@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Epson T3-401S SCARA Horizontal Paint Booth · HD Reference Renderer</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #091017; width: 100%; height: 100%; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "../vendor/three/three.module.min.js",
+    "three/addons/": "../vendor/three/"
+  }
+}
+</script>
+</head>
+<body>
+<script src="../js/model/geometry.js"></script>
+<script src="../js/model/spray.js"></script>
+<script src="../js/model/changeover.js"></script>
+<script src="../js/model/delivery.js"></script>
+<script src="../js/model/health.js"></script>
+<script src="../js/model/index.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/DRACOLoader.js';
+
+// World coordinate mapping:
+// Physics (mm, Z-up): (x_mm, y_mm, z_mm) -> Three.js (m, Y-up): (x_mm/1000, z_mm/1000, -y_mm/1000)
+function p2t(x_mm, y_mm, z_mm) {
+  return new THREE.Vector3(x_mm * 0.001, z_mm * 0.001, -y_mm * 0.001);
+}
+
+const W = 1920, H = 1080;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+renderer.setSize(W, H, false);
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x161f27);
+scene.fog = new THREE.Fog(0x161f27, 4.2, 10.5);
+
+// Rich industrial paint-booth HDRI environment via PMREMGenerator
+function buildStudioEnv() {
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x131b22);
+  const addPanel = (pos, rot, sx, sy, col, intensity) => {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(sx, sy),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(intensity), side: THREE.DoubleSide })
+    );
+    m.position.set(...pos); m.rotation.set(...rot);
+    envScene.add(m);
+  };
+  // Bright overhead paint-booth linear LED banks (crisp specular reflections on Epson T3 shell & wet blue paint)
+  addPanel([0, 3.0, 0.1], [Math.PI / 2, 0, 0], 2.6, 0.55, 0xf6faff, 5.5);
+  addPanel([-1.2, 2.95, -0.35], [Math.PI / 2, 0, 0], 1.8, 0.40, 0xdceeff, 3.2);
+  addPanel([1.25, 2.95, 0.4], [Math.PI / 2, 0, 0], 1.8, 0.40, 0xfff3e2, 2.8);
+  // Cool industrial booth wall reflections + subtle teal bounce
+  addPanel([3.2, 1.4, 0.8], [0, -Math.PI / 2, 0], 2.5, 1.8, 0x26657a, 1.4);
+  addPanel([-3.2, 1.5, 0.4], [0, Math.PI / 2, 0], 2.6, 1.8, 0xa8bccf, 1.3);
+  addPanel([0, 1.3, -3.2], [0, 0, 0], 3.2, 1.8, 0x7d8d9b, 0.9);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const rt = pmrem.fromScene(envScene, 0.025);
+  pmrem.dispose();
+  return rt.texture;
+}
+scene.environment = buildStudioEnv();
+
+// High-contrast industrial booth lighting (matching booth-hd.jpg)
+const hemi = new THREE.HemisphereLight(0xcfe0f2, 0x151e26, 0.55);
+scene.add(hemi);
+
+const keyLight = new THREE.DirectionalLight(0xfff9f0, 2.75);
+keyLight.position.set(-1.45, 2.95, 1.35);
+keyLight.target.position.set(0.02, 0.92, 0.0);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 0.5;
+keyLight.shadow.camera.far = 6.5;
+const sc = 1.45;
+keyLight.shadow.camera.left = -sc; keyLight.shadow.camera.right = sc;
+keyLight.shadow.camera.top = sc; keyLight.shadow.camera.bottom = -sc;
+keyLight.shadow.bias = -0.0003;
+keyLight.shadow.normalBias = 0.01;
+scene.add(keyLight); scene.add(keyLight.target);
+
+const overheadSpot = new THREE.SpotLight(0xebf5ff, 4.2, 6.0, Math.PI / 3.2, 0.52, 1.2);
+overheadSpot.position.set(0.05, 2.55, -0.02);
+overheadSpot.target.position.set(0, 0.85, 0.0);
+overheadSpot.castShadow = true;
+overheadSpot.shadow.mapSize.set(2048, 2048);
+overheadSpot.shadow.bias = -0.0004;
+scene.add(overheadSpot); scene.add(overheadSpot.target);
+
+const rimLight = new THREE.DirectionalLight(0x6ec9de, 1.35);
+rimLight.position.set(1.75, 1.85, -1.15);
+scene.add(rimLight);
+
+// Camera: three-quarter wide hero angle (clean headroom above Epson T3 cable arch)
+const camera = new THREE.PerspectiveCamera(35, W / H, 0.05, 25);
+camera.position.set(-1.38, 1.62, 1.26);
+camera.lookAt(0.05, 1.03, -0.01);
+
+// ---------------------- Procedural Booth Textures ----------------------
+function makePerforatedTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#bfc4c2'; ctx.fillRect(0, 0, 512, 512);
+  for (let x = 0; x < 512; x += 32) {
+    const g = ctx.createLinearGradient(x, 0, x + 32, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0.20)');
+    g.addColorStop(0.5, 'rgba(255,255,255,0.08)');
+    g.addColorStop(1, 'rgba(0,0,0,0.20)');
+    ctx.fillStyle = g; ctx.fillRect(x, 0, 32, 512);
+  }
+  ctx.fillStyle = '#1f252a';
+  for (let y = 10; y < 512; y += 20) {
+    for (let x = 8; x < 512; x += 16) ctx.fillRect(x, y, 6, 11);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3.5, 2.2);
+  return tex;
+}
+
+function makeGratingTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#090e12'; ctx.fillRect(0, 0, 512, 512);
+  ctx.fillStyle = '#4e5b66';
+  for (let x = 0; x < 512; x += 16) ctx.fillRect(x, 0, 4, 512);
+  ctx.fillStyle = '#38434d';
+  for (let y = 0; y < 512; y += 64) ctx.fillRect(0, y, 512, 5);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 5);
+  return tex;
+}
+
+// ---------------------- Industrial Paint Booth Enclosure ----------------------
+const boothGroup = new THREE.Group();
+scene.add(boothGroup);
+
+const matWall = new THREE.MeshStandardMaterial({ color: 0x525c66, roughness: 0.68, metalness: 0.16 });
+const matWallUpper = new THREE.MeshStandardMaterial({ color: 0x303942, roughness: 0.62, metalness: 0.22 });
+const matTealTrim = new THREE.MeshStandardMaterial({ color: 0x1586a0, roughness: 0.36, metalness: 0.38 });
+const matFloor = new THREE.MeshStandardMaterial({ color: 0x353e46, roughness: 0.58, metalness: 0.28 });
+const matGrating = new THREE.MeshStandardMaterial({ map: makeGratingTexture(), roughness: 0.42, metalness: 0.78 });
+const matPerfWall = new THREE.MeshStandardMaterial({ map: makePerforatedTexture(), roughness: 0.76, metalness: 0.18 });
+const matSteel = new THREE.MeshStandardMaterial({ color: 0x6a7580, roughness: 0.34, metalness: 0.85 });
+const matDarkSteel = new THREE.MeshStandardMaterial({ color: 0x222a32, roughness: 0.38, metalness: 0.76 });
+const matChrome = new THREE.MeshStandardMaterial({ color: 0xe2eaf0, roughness: 0.14, metalness: 0.97 });
+
+// Floor & central floor grating pit
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 6.5), matFloor);
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+boothGroup.add(floor);
+
+const floorGrate = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.6), matGrating);
+floorGrate.rotation.x = -Math.PI / 2; floorGrate.position.set(0.18, 0.003, -0.05); floorGrate.receiveShadow = true;
+boothGroup.add(floorGrate);
+
+// Rear perforated exhaust plenum wall
+const backWall = new THREE.Mesh(new THREE.BoxGeometry(4.0, 2.7, 0.08), matPerfWall);
+backWall.position.set(0.1, 1.35, -0.82); backWall.receiveShadow = true;
+boothGroup.add(backWall);
+
+for (const mx of [-0.95, -0.25, 0.45, 1.15]) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.055, 2.7, 0.095), matSteel);
+  m.position.set(mx, 1.35, -0.80); m.castShadow = true; m.receiveShadow = true;
+  boothGroup.add(m);
+}
+const midRail = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.06, 0.095), matSteel);
+midRail.position.set(0.1, 0.88, -0.80); boothGroup.add(midRail);
+
+// Right booth wall with industrial panel seam & teal baseboard
+const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.7, 3.4), matWall);
+rightWall.position.set(1.55, 1.35, 0.45); rightWall.receiveShadow = true;
+boothGroup.add(rightWall);
+
+const trimBack = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.085, 0.11), matTealTrim);
+trimBack.position.set(0.1, 0.042, -0.78); boothGroup.add(trimBack);
+const trimRight = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.085, 3.4), matTealTrim);
+trimRight.position.set(1.51, 0.042, 0.45); boothGroup.add(trimRight);
+
+// Overhead ceiling + glowing LED light panels
+const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 3.8), matWallUpper);
+ceiling.rotation.x = Math.PI / 2; ceiling.position.set(0.05, 2.55, 0.35);
+boothGroup.add(ceiling);
+const matLED = new THREE.MeshBasicMaterial({ color: 0xf4faff });
+for (const lx of [-0.55, 0.45]) {
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 1.35), matLED);
+  bar.position.set(lx, 2.52, -0.05); boothGroup.add(bar);
+}
+
+// ---------------------- Horizontal Fixture Pins & Part ET3-260 ----------------------
+const G = window.PaintLab.geometry;
+
+for (const [px, py] of [[-124, -84], [124, -84], [-124, 84], [124, 84]]) {
+  const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0085, 0.068, 16), matChrome);
+  pin.position.copy(p2t(px, py, 804)); pin.castShadow = true;
+  boothGroup.add(pin);
+}
+
+function buildPartMesh() {
+  const w = G.PANEL.width_mm * 0.001, h = G.PANEL.height_mm * 0.001, r = 0.006;
+  const shape = new THREE.Shape();
+  const x0 = -w / 2, x1 = w / 2, y0 = -h / 2, y1 = h / 2;
+  shape.moveTo(x0 + r, y0);
+  shape.lineTo(x1 - r, y0); shape.quadraticCurveTo(x1, y0, x1, y0 + r);
+  shape.lineTo(x1, y1 - r); shape.quadraticCurveTo(x1, y1, x1 - r, y1);
+  shape.lineTo(x0 + r, y1); shape.quadraticCurveTo(x0, y1, x0, y1 - r);
+  shape.lineTo(x0, y0 + r); shape.quadraticCurveTo(x0, y0, x0 + r, y0);
+
+  for (const op of G.openings()) {
+    const hole = new THREE.Path();
+    const cx = op.cx_mm * 0.001, cy = op.cy_mm * 0.001, hr = op.r_mm * 0.001;
+    if (op.kind === 'hole') hole.absarc(cx, cy, hr, 0, Math.PI * 2, true);
+    else {
+      const hl = op.half_len_mm * 0.001;
+      hole.absarc(cx + hl, cy, hr, -Math.PI / 2, Math.PI / 2, false);
+      hole.absarc(cx - hl, cy, hr, Math.PI / 2, Math.PI * 1.5, false);
+      hole.closePath();
+    }
+    shape.holes.push(hole);
+  }
+
+  const extrudeGeom = new THREE.ExtrudeGeometry(shape, {
+    depth: G.PANEL.thickness_mm * 0.001 - 0.002,
+    bevelEnabled: true, bevelThickness: 0.0012, bevelSize: 0.0012, bevelSegments: 2, curveSegments: 16
+  });
+  const pos = extrudeGeom.attributes.position;
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uv[i * 2] = (pos.getX(i) + w / 2) / w;
+    uv[i * 2 + 1] = (pos.getY(i) + h / 2) / h;
+  }
+  extrudeGeom.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  extrudeGeom.rotateX(-Math.PI / 2);
+  return extrudeGeom;
+}
+
+const paintCanvas = document.createElement('canvas');
+paintCanvas.width = 280; paintCanvas.height = 200;
+const paintCtx = paintCanvas.getContext('2d');
+const paintTexture = new THREE.CanvasTexture(paintCanvas);
+paintTexture.colorSpace = THREE.SRGBColorSpace;
+paintTexture.anisotropy = 8;
+
+const partMat = new THREE.MeshPhysicalMaterial({
+  map: paintTexture,
+  roughness: 0.30,
+  metalness: 0.24,
+  clearcoat: 0.78,
+  clearcoatRoughness: 0.12
+});
+const partMesh = new THREE.Mesh(buildPartMesh(), partMat);
+partMesh.position.set(0, 0.835, 0);
+partMesh.castShadow = true; partMesh.receiveShadow = true;
+boothGroup.add(partMesh);
+
+// ---------------------- Robot Riser Pedestal (aligned cleanly under Epson T3-401S base, clear of grating) ----------------------
+const pedGroup = new THREE.Group();
+const pedTop = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.018, 0.28), matSteel);
+pedTop.position.set(0, 0.931, 0.385); pedTop.castShadow = true; pedTop.receiveShadow = true;
+pedGroup.add(pedTop);
+const pedBot = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.018, 0.30), matDarkSteel);
+pedBot.position.set(0, 0.009, 0.385); pedBot.receiveShadow = true;
+pedGroup.add(pedBot);
+// 4 vertical 40x40 dark anodized structural columns
+for (const px of [-0.078, 0.078]) {
+  for (const pz of [0.285, 0.485]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.905, 0.042), matDarkSteel);
+    col.position.set(px, 0.470, pz); col.castShadow = true; col.receiveShadow = true;
+    pedGroup.add(col);
+  }
+}
+// Cross braces
+for (const py of [0.28, 0.62]) {
+  const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.036, 0.036), matSteel);
+  b1.position.set(0, py, 0.285); pedGroup.add(b1);
+  const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.036, 0.036), matSteel);
+  b2.position.set(0, py, 0.485); pedGroup.add(b2);
+}
+boothGroup.add(pedGroup);
+
+// ---------------------- REAL Epson T3-401S CAD Robot (Z-up world group matching m1-epson-t3!) ----------------------
+const zupWorld = new THREE.Group();
+zupWorld.rotation.x = -Math.PI / 2; // Z-up (x, y, z) -> Three.js Y-up (x, z, -y)
+scene.add(zupWorld);
+
+const t3Materials = {
+  mat_0: new THREE.MeshPhysicalMaterial({ color: 0xf1f4f7, roughness: 0.24, metalness: 0.06, clearcoat: 0.50, clearcoatRoughness: 0.18 }), // t3White
+  mat_1: new THREE.MeshStandardMaterial({ color: 0x3ef08a, emissive: 0x22cc66, emissiveIntensity: 1.8, roughness: 0.2 }),                 // led
+  mat_2: new THREE.MeshStandardMaterial({ color: 0x8b959e, roughness: 0.38, metalness: 0.45 }),                                            // t3Grey
+  mat_3: new THREE.MeshStandardMaterial({ color: 0x22282f, roughness: 0.45, metalness: 0.35 }),                                            // t3Dark
+  mat_4: new THREE.MeshStandardMaterial({ color: 0x0b5cab, roughness: 0.28, metalness: 0.25 }),                                            // t3Blue
+  mat_5: matChrome                                                                                                                          // chrome
+};
+
+const matBellTeal = new THREE.MeshStandardMaterial({ color: 0x1a8ba6, roughness: 0.26, metalness: 0.68 });
+const matBellCup = new THREE.MeshStandardMaterial({ color: 0xa4b0ba, roughness: 0.16, metalness: 0.94 });
+const matHoseBlue = new THREE.MeshStandardMaterial({ color: 0x2b7ec9, roughness: 0.40, metalness: 0.12 });
+const matHoseClear = new THREE.MeshStandardMaterial({ color: 0xbcd0dc, roughness: 0.30, metalness: 0.14 });
+
+// Robot kinematic groups inside Z-up world
+const t3Root = new THREE.Group();
+t3Root.position.set(G.ROBOT.base[0] * 0.001, G.ROBOT.base[1] * 0.001, G.ROBOT.base[2] * 0.001); // (0, -0.255, 0.940)
+t3Root.rotation.z = Math.PI / 2; // Robot +X faces +Y (over the horizontal part!)
+zupWorld.add(t3Root);
+
+const t3J1 = new THREE.Group();
+t3Root.add(t3J1);
+
+const t3J2 = new THREE.Group();
+t3J2.position.set(G.ROBOT.L1 * 0.001, 0, 0); // 0.225 m
+t3J1.add(t3J2);
+
+const t3Quill = new THREE.Group();
+zupWorld.add(t3Quill);
+
+// Detailed downward mini rotary bell atomizer mounted on t3Quill (Z-up: bell points along -Z from flange z=0 down to lip z=-0.090)
+const bellGroup = new THREE.Group();
+t3Quill.add(bellGroup);
+
+function addZMesh(geom, mat, zCenter) {
+  const m = new THREE.Mesh(geom, mat);
+  m.rotation.x = Math.PI / 2; // cylinder Y-axis -> Z-axis
+  m.position.set(0, 0, zCenter);
+  m.castShadow = true; m.receiveShadow = true;
+  bellGroup.add(m);
+  return m;
+}
+addZMesh(new THREE.CylinderGeometry(0.022, 0.022, 0.018, 28), t3Materials.mat_3, 0.009);
+addZMesh(new THREE.CylinderGeometry(0.028, 0.030, 0.040, 32), matBellTeal, -0.020);
+addZMesh(new THREE.CylinderGeometry(0.032, 0.030, 0.016, 32), t3Materials.mat_3, -0.048);
+// Flared spinning bell cup (48 mm OD at lip z = -0.090 m)
+addZMesh(new THREE.CylinderGeometry(0.024, 0.017, 0.034, 36), matBellCup, -0.073);
+const lipRing = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0016, 12, 36), matChrome);
+lipRing.position.set(0, 0, -0.090);
+bellGroup.add(lipRing);
+
+// Multi-layer volumetric blue spray mist cone (points straight down along -Z from lip z=-0.090 to part z=-0.270)
+function makeSprayPlume() {
+  const grp = new THREE.Group();
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0.0, 'rgba(65, 175, 255, 0.56)');
+  g.addColorStop(0.30, 'rgba(52, 156, 250, 0.30)');
+  g.addColorStop(0.82, 'rgba(42, 138, 240, 0.14)');
+  g.addColorStop(1.0, 'rgba(42, 138, 240, 0.0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 256);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const mat1 = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.80, depthWrite: false, side: THREE.DoubleSide });
+  const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.074, 0.185, 36, 1, true), mat1);
+  outer.rotation.x = Math.PI / 2; outer.position.set(0, 0, -0.090 - 0.0925);
+  grp.add(outer);
+  const mat2 = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide });
+  const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.048, 0.180, 28, 1, true), mat2);
+  inner.rotation.x = Math.PI / 2; inner.position.set(0, 0, -0.090 - 0.090);
+  grp.add(inner);
+  return grp;
+}
+bellGroup.add(makeSprayPlume());
+
+// Dynamic braided paint & shaping-air hoses (world Y-up coordinates)
+let hoseMeshA = null, hoseMeshB = null;
+const dynamicGroup = new THREE.Group();
+scene.add(dynamicGroup);
+
+function updateDynamicHoses() {
+  [hoseMeshA, hoseMeshB].forEach(m => { if (m) { dynamicGroup.remove(m); m.geometry.dispose(); } });
+  const bellIn = new THREE.Vector3(0.026, 0, -0.020);
+  t3Quill.localToWorld(bellIn);
+  const arm2Mid = new THREE.Vector3(0.11, -0.055, 0.28);
+  t3J2.localToWorld(arm2Mid);
+  const pedManifold = p2t(140, -310, 900);
+
+  const curveA = new THREE.CatmullRomCurve3([
+    pedManifold,
+    pedManifold.clone().add(new THREE.Vector3(0.08, 0.22, 0.02)),
+    arm2Mid.clone().add(new THREE.Vector3(0.03, 0.05, 0.03)),
+    arm2Mid.clone().lerp(bellIn, 0.55).add(new THREE.Vector3(0.03, 0.05, 0.03)),
+    bellIn
+  ]);
+  hoseMeshA = new THREE.Mesh(new THREE.TubeGeometry(curveA, 36, 0.0042, 8, false), matHoseBlue);
+  hoseMeshA.castShadow = true; dynamicGroup.add(hoseMeshA);
+
+  const curveB = new THREE.CatmullRomCurve3([
+    pedManifold.clone().add(new THREE.Vector3(0, 0.02, -0.02)),
+    pedManifold.clone().add(new THREE.Vector3(0.10, 0.24, -0.01)),
+    arm2Mid.clone().add(new THREE.Vector3(0.045, 0.065, 0.01)),
+    arm2Mid.clone().lerp(bellIn, 0.55).add(new THREE.Vector3(0.045, 0.045, 0.01)),
+    bellIn.clone().add(new THREE.Vector3(0, -0.012, -0.012))
+  ]);
+  hoseMeshB = new THREE.Mesh(new THREE.TubeGeometry(curveB, 36, 0.0038, 8, false), matHoseClear);
+  hoseMeshB.castShadow = true; dynamicGroup.add(hoseMeshB);
+}
+
+// ---------------------- Load REAL Epson T3 CAD + FabKit GLB Components ----------------------
+const loader = new GLTFLoader();
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('../vendor/three/draco/');
+loader.setDRACOLoader(dracoLoader);
+
+function loadGLB(url) {
+  return new Promise((resolve, reject) => loader.load(url, gltf => resolve(gltf.scene), undefined, reject));
+}
+function placeGrounded(obj, x, yBase, z, rotY = 0, scale = 1, rotX = 0, rotZ = 0) {
+  obj.scale.setScalar(scale);
+  obj.rotation.set(rotX, rotY, rotZ);
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(obj);
+  const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+  obj.position.set(x - cx, yBase - box.min.y, z - cz);
+  obj.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
+  scene.add(obj);
+  return obj;
+}
+
+const fabkitLoaded = Promise.all([
+  // REAL Epson T3-401S CAD model with exact NAUO1..NAUO5 rigging!
+  loadGLB('../parts/epson_t3.glb').then(t3Scene => {
+    const specs = [
+      ['NAUO1', t3Root, [-0.145, 0, 0]],
+      ['NAUO2', t3J1, [0, 0, 0.1923]],
+      ['NAUO3', t3J2, [0.175, 0, 0.2392]],
+      ['NAUO4', t3Quill, [0, 0, 0.32]],
+      ['NAUO5', t3J1, [0, 0, 0.4103]]
+    ];
+    for (const [name, parent, pos] of specs) {
+      const o = t3Scene.getObjectByName(name);
+      if (!o) throw new Error('Missing Epson T3 sub-assembly: ' + name);
+      o.traverse(m => {
+        if (m.isMesh) {
+          const mm = t3Materials[m.material && m.material.name];
+          if (mm) m.material = mm;
+          m.castShadow = true; m.receiveShadow = true;
+        }
+      });
+      o.position.set(...pos);
+      o.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+      o.scale.set(1, 1, 1);
+      parent.add(o);
+    }
+  }),
+  loadGLB('../parts/downdraft_table.glb').then(m => placeGrounded(m, 0.0, 0.0, -0.06, 0, 0.95)),
+  loadGLB('../parts/filter_cassette.glb').then(m => {
+    placeGrounded(m, -0.52, 1.24, -0.74, 0, 0.88);
+    placeGrounded(m.clone(), 0.22, 1.24, -0.74, 0, 0.88);
+  }),
+  loadGLB('../parts/pressure_tank.glb').then(m => placeGrounded(m, 0.84, 0.0, 0.18, 0.4, 1.0)),
+  loadGLB('../parts/diaphragm_pump.glb').then(m => placeGrounded(m, 0.56, 0.0, 0.30, -0.35, 1.15)),
+  loadGLB('../parts/valve_manifold.glb').then(m => placeGrounded(m, 0.14, 0.85, 0.31, Math.PI / 2, 1.1, -Math.PI / 2, 0)),
+  loadGLB('../parts/valve_52.glb').then(m => {
+    placeGrounded(m, 0.14, 0.90, 0.27, Math.PI / 2, 1.1, -Math.PI / 2, 0);
+    placeGrounded(m.clone(), 0.14, 0.90, 0.30, Math.PI / 2, 1.1, -Math.PI / 2, 0);
+    placeGrounded(m.clone(), 0.14, 0.90, 0.33, Math.PI / 2, 1.1, -Math.PI / 2, 0);
+  }),
+  loadGLB('../parts/frl_unit.glb').then(m => placeGrounded(m, 1.38, 1.24, -0.10, -Math.PI / 2, 1.35, -Math.PI / 2, 0)),
+  loadGLB('../parts/stack_light.glb').then(m => placeGrounded(m, 0.48, 1.14, -0.36, 0, 0.90)),
+  loadGLB('../parts/work_light.glb').then(m => {
+    placeGrounded(m, -0.30, 2.38, -0.05, Math.PI / 2, 1.15);
+    placeGrounded(m.clone(), 0.35, 2.38, -0.05, Math.PI / 2, 1.15);
+  }),
+  loadGLB('../parts/spiral_duct.glb').then(m => placeGrounded(m, 0.0, 1.98, -0.64, Math.PI / 2, 1.35)),
+  loadGLB('../parts/control_cabinet.glb').then(m => placeGrounded(m, 1.32, 0.0, -0.42, 0, 0.92, -Math.PI / 2, -Math.PI / 2))
+]);
+
+// ---------------------- Spray Physics & Dynamic Paint Texture ----------------------
+const basePath = G.baselinePath();
+const dep = window.PaintLab.spray.createDeposit({
+  path: basePath, cell_mm: 1, flow_mL_min: 32, fan: 1.0, standoff_mm: 180
+});
+
+function updatePaintTexture(poseCount) {
+  dep.advanceTo(poseCount);
+  const dose = dep._raw.dose;
+  const img = paintCtx.createImageData(280, 200);
+  const d = img.data;
+  const bare = [204, 212, 220];
+  const blue = [28, 114, 222];
+  for (let i = 0; i < 200; i++) {
+    const row = (199 - i) * 280;
+    for (let j = 0; j < 280; j++) {
+      const id = i * 280 + j, p = 4 * (row + j);
+      const a = 1 - Math.exp(-(dose[id] * 1000) / 42);
+      d[p]     = bare[0] + (blue[0] - bare[0]) * a;
+      d[p + 1] = bare[1] + (blue[1] - bare[1]) * a;
+      d[p + 2] = bare[2] + (blue[2] - bare[2]) * a;
+      d[p + 3] = 255;
+    }
+  }
+  paintCtx.putImageData(img, 0, 0);
+  paintTexture.needsUpdate = true;
+}
+
+function projectToPx(vec3) {
+  const v = vec3.clone().project(camera);
+  return [(v.x * 0.5 + 0.5) * W, (-v.y * 0.5 + 0.5) * H];
+}
+
+const partCorners3D = [
+  p2t(-140, 100, 850),
+  p2t( 140, 100, 850),
+  p2t( 140, -100, 850),
+  p2t(-140, -100, 850)
+];
+
+function setRobotAtTime(t) {
+  const idxF = Math.max(0, Math.min(basePath.n - 1, t / basePath.dt_s));
+  const i0 = Math.floor(idxF), i1 = Math.min(basePath.n - 1, i0 + 1), f = idxF - i0;
+  const x = basePath.x_mm[i0] + (basePath.x_mm[i1] - basePath.x_mm[i0]) * f;
+  const y = basePath.y_mm[i0] + (basePath.y_mm[i1] - basePath.y_mm[i0]) * f;
+  const ik = G.solveScaraIK(x, y, G.STANDOFF_MM);
+
+  // t3Root faces +Y (rotation.z = +PI/2), so J1 is relative to +Y: ik.q1_rad - PI/2
+  t3J1.rotation.z = ik.q1_rad - Math.PI / 2;
+  t3J2.rotation.z = ik.q2_rad;
+  // Quill TCP sits at exact flange position in Z-up world (m)
+  t3Quill.position.set(ik.flange[0] * 0.001, ik.flange[1] * 0.001, ik.flange[2] * 0.001);
+  zupWorld.updateMatrixWorld(true);
+  updateDynamicHoses();
+
+  const u = t / 12.0;
+  camera.position.set(-1.38 + 0.18 * u, 1.62 - 0.04 * u, 1.26 - 0.08 * u);
+  camera.lookAt(0.05, 1.03, -0.01);
+  camera.updateMatrixWorld(true);
+
+  updatePaintTexture(Math.floor(idxF) + 1);
+  renderer.render(scene, camera);
+
+  const bell3D = p2t(x, y, G.PANEL.face_z_mm + G.STANDOFF_MM);
+  const tgt3D  = p2t(x, y, G.PANEL.face_z_mm);
+  return {
+    t: +t.toFixed(4),
+    lip_mm: [+x.toFixed(2), +y.toFixed(2), +(G.PANEL.face_z_mm + G.STANDOFF_MM).toFixed(2)],
+    bell_px: projectToPx(bell3D).map(v => +v.toFixed(2)),
+    target_px: projectToPx(tgt3D).map(v => +v.toFixed(2)),
+    corners_px: partCorners3D.map(c => projectToPx(c).map(v => +v.toFixed(2)))
+  };
+}
+
+window.__READY = false;
+window.renderFrame = function (frameIdx, totalFrames) {
+  const t = totalFrames > 1 ? 12.0 * frameIdx / (totalFrames - 1) : 0;
+  return setRobotAtTime(t);
+};
+
+fabkitLoaded.then(() => {
+  setRobotAtTime(4.8);
+  window.__READY = true;
+}).catch(err => {
+  console.error('GLB load error:', err);
+  window.__ERROR = String(err);
+});
+</script>
+</body>
+</html>

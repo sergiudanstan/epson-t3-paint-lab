@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<title>Epson T3 SCARA · Horizontal Robotic Painting Lab</title>
+<link rel="stylesheet" href="css/stage.css">
+<link rel="stylesheet" href="css/lab.css">
+</head>
+<body>
+<a class="skip" href="#controlCard">Skip to the controls</a>
+<header class="head">
+  <div class="brand"><span class="brand-mark">FabKit × Epson T3</span><span class="brand-title">Horizontal robotic painting</span></div>
+  <nav class="steps" aria-label="Lab steps" id="stepNav"></nav>
+  <label class="steps-select-wrap"><span class="sr">Lab step</span><select id="stepSelect" aria-label="Lab step"></select></label>
+  <button class="btn btn-trials" id="btnTrials" type="button" aria-haspopup="dialog">Trials <span class="count" id="trialCount">0</span></button>
+</header>
+
+<main class="lab" id="lab">
+  <section class="stage-area" aria-label="Stage">
+    <h1 class="question" id="question">Can you change from grey to blue and still get a good first horizontal part?</h1>
+    <div class="stage-tabs" role="tablist" aria-label="Stage view">
+      <button role="tab" id="tabLive" aria-controls="stageLive" aria-selected="false" class="stab" type="button">Your run <small>live Epson T3 model</small></button>
+      <button role="tab" id="tabRef" aria-controls="stageRef" aria-selected="true" class="stab is-on" type="button">Reference run <small>HD FabKit booth render</small></button>
+    </div>
+    <div class="stage">
+      <div id="stageLive" role="tabpanel" aria-labelledby="tabLive" hidden></div>
+      <div id="stageRef" role="tabpanel" aria-labelledby="tabRef"></div>
+    </div>
+    <div class="transport" id="transport" role="group" aria-label="Transport">
+      <button class="btn btn-run" id="btnRun" type="button">Run</button>
+      <button class="btn" id="btnRestart" type="button" title="Restart this step: the line goes back to the grey start state, the horizontal part to bare metal and the process clock to zero">Restart</button>
+      <div class="clock" aria-live="off"><span class="clock-k">Process clock</span><span class="clock-v" id="clock" role="timer" aria-label="Process clock, simulated seconds">00:00.0</span></div>
+      <div class="speed" role="radiogroup" aria-label="Replay speed (how fast you watch; never changes results)">
+        <span class="speed-k">Replay speed</span>
+        <button class="btn btn-sm sp" type="button" role="radio" data-speed="1" aria-checked="true">1×</button>
+        <button class="btn btn-sm sp" type="button" role="radio" data-speed="4" aria-checked="false">4×</button>
+        <button class="btn btn-sm sp" type="button" role="radio" data-speed="16" aria-checked="false">16×</button>
+        <button class="btn btn-sm sp" type="button" role="radio" data-speed="60" aria-checked="false">60×</button>
+        <button class="btn btn-sm" id="btnSkip" type="button">Skip to end</button>
+      </div>
+      <div class="status" id="status" aria-live="polite"></div>
+      <div class="progress" id="progress" hidden><div class="progress-bar" id="progressBar"></div></div>
+    </div>
+  </section>
+
+  <aside class="card controls" id="controlCard" aria-label="Controls" tabindex="-1"></aside>
+
+  <section class="line-area card" id="lineArea" aria-label="Paint line">
+    <div class="card-h"><h2>Paint line · valves to bell</h2><span id="lineTag"></span></div>
+    <div id="lineView"></div>
+  </section>
+
+  <section class="inspect-area card" id="inspectArea" aria-label="Part inspection" tabindex="-1">
+    <div class="card-h"><h2>Horizontal part inspection · ET3-260</h2>
+      <div class="views" role="radiogroup" aria-label="Part view">
+        <button class="btn btn-sm vw" type="button" role="radio" data-view="finish" aria-checked="false">Finish view</button>
+        <button class="btn btn-sm vw" type="button" role="radio" data-view="dose" aria-checked="true">Dose map</button>
+        <button class="btn btn-sm vw" type="button" role="radio" data-view="comp" aria-checked="false">Composition</button>
+      </div>
+    </div>
+    <div class="inspect">
+      <div class="inspect-map" id="panelView"></div>
+      <div class="inspect-side">
+        <div id="legend"></div>
+        <div class="probe" id="probeBox" aria-live="polite"></div>
+        <div class="panel-src" id="panelSrc"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="dlg-back" id="trialsDlg" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="trialsTitle">
+    <div class="dlg-h"><h2 id="trialsTitle">Trials</h2>
+      <div class="dlg-actions">
+        <button class="btn btn-sm" id="btnExportJson" type="button">Export JSON</button>
+        <button class="btn btn-sm" id="btnExportCsv" type="button">Export CSV</button>
+        <button class="btn btn-sm" id="btnCloseTrials" type="button" aria-label="Close trials">Close</button>
+      </div>
+    </div>
+    <div class="dlg-body" id="trialsBody"></div>
+  </div>
+</div>
+
+<script src="js/model/geometry.js"></script>
+<script src="js/model/spray.js"></script>
+<script src="js/model/changeover.js"></script>
+<script src="js/model/delivery.js"></script>
+<script src="js/model/health.js"></script>
+<script src="js/model/index.js"></script>
+<script src="assets/data/robot.js"></script>
+<script src="assets/booth-hd.js"></script>
+<script src="js/ui/booth.js"></script>
+<script src="js/ui/panelview.js"></script>
+<script src="js/ui/lineview.js"></script>
+<script src="js/ui/reference.js"></script>
+<script src="js/ui/app_grid.js"></script>
+<script src="js/ui/app_core.js"></script>
+<script src="js/ui/app_runs.js"></script>
+<script src="js/ui/app_steps.js"></script>
+<script src="js/ui/app_trials.js"></script>
+<script src="js/ui/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "epson-t3-paint-lab",
+  "version": "1.0.0",
+  "description": "Interactive horizontal robotic painting learning lab for the Epson T3-B401S SCARA robot using FabKit 3D components and models.",
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "render:still": "node tools/capture_reference.mjs --still",
+    "render:video": "node tools/capture_reference.mjs --video"
+  }
+}
