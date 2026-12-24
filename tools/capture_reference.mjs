@@ -1,13 +1,14 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { chromium } = require('/opt/homebrew/lib/node_modules/playwright');
+const { chromium } = require('playwright');
 
-const ROOT = '/Users/sara/epson-t3-paint-lab';
+const ROOT = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const mode = process.argv.includes('--video') ? 'video' : 'still';
 const FPS = 24, SECONDS = 12, TOTAL_FRAMES = FPS * SECONDS;
 

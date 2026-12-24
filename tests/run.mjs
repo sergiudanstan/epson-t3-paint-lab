@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const ROOT = '/Users/sara/epson-t3-paint-lab';
+const ROOT = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const PL = require(path.join(ROOT, 'js/model/index.js'));
 
 // 1. Epson T3-B401S SCARA kinematics & horizontal path reachability
