@@ -1,0 +1,41 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  release:
+    name: test, attest and publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Verify version and tests
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          test "${TAG#v}" = "$(node -p 'require("./package.json").version')"
+          npm test
+      - name: Archive tagged source
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist-release
+          git archive --format=tar.gz --prefix="epson-t3-paint-lab-${TAG}/" -o "dist-release/epson-t3-paint-lab-${TAG}.tar.gz" HEAD
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist-release/*
+      - name: Publish instructional review snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --prerelease --notes "Initial instructional snapshot, model and asset tests passed. No physical process qualification or license grant. Archive provenance is verifiable." dist-release/*
